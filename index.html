@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestión de Pacientes</title>
+    <!-- Importar Vue.js -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- Estilos CSS -->
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f4f7f9;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+        #app {
+            width: 100%;
+            max-width: 800px;
+            background: #fff;
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+        }
+        h1, h2, h3, h4 {
+            color: #2c3e50;
+            margin-top: 0;
+        }
+        h1 {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+        .container {
+            border: 1px solid #e0e0e0;
+            padding: 1.5rem;
+            border-radius: 8px;
+            background-color: #ffffff;
+        }
+        input, select, button {
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 1rem;
+            border-radius: 6px;
+            border: 1px solid #ccc;
+            box-sizing: border-box;
+            font-size: 1rem;
+        }
+        input[type="date"], input[type="datetime-local"] {
+            color: #555;
+        }
+        button {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background-color 0.3s ease;
+        }
+        button:hover {
+            background-color: #2980b9;
+        }
+        .action-buttons button {
+            background-color: #2ecc71;
+            margin-right: 10px;
+            width: auto;
+            display: inline-block;
+        }
+        .action-buttons button:hover {
+            background-color: #27ae60;
+        }
+        .action-form {
+            margin-top: 1.5rem;
+            padding: 1.5rem;
+            border: 1px dashed #bdc3c7;
+            border-radius: 8px;
+            background-color: #fafafa;
+        }
+        .patient-info {
+            background-color: #ecf0f1;
+            padding: 1rem;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+        }
+        .error-message {
+            color: #e74c3c;
+            font-weight: bold;
+            margin-top: 1rem;
+            text-align: center;
+        }
+        /* Estilos para las Pestañas (Tabs) */
+        .tabs {
+            display: flex;
+            border-bottom: 2px solid #e0e0e0;
+            margin-bottom: 2rem;
+        }
+        .tab-button {
+            padding: 1rem 1.5rem;
+            border: none;
+            background-color: transparent;
+            cursor: pointer;
+            font-size: 1.1rem;
+            font-weight: 500;
+            color: #555;
+            border-bottom: 3px solid transparent;
+            margin-bottom: -2px;
+            transition: all 0.3s ease;
+            flex-grow: 1; /* Para que ocupen el mismo espacio */
+        }
+        .tab-button:hover {
+            background-color: #f4f7f9;
+            color: #2980b9;
+        }
+        .tab-button.active {
+            color: #3498db;
+            border-bottom-color: #3498db;
+            font-weight: bold;
+        }
+        .tab-content .container {
+            margin-bottom: 0;
+            border-top: none;
+            border-top-left-radius: 0;
+            border-top-right-radius: 0;
+        }
+        /* Estilos para la vista de historial */
+        .history-section {
+            margin-top: 1.5rem;
+        }
+        .history-record {
+            background-color: #f9f9f9;
+            border: 1px solid #eee;
+            border-left: 4px solid #3498db;
+            padding: 1rem;
+            border-radius: 4px;
+            margin-bottom: 0.5rem;
+        }
+        .history-record p {
+            margin: 0.2rem 0;
+        }
+        .no-records {
+            color: #7f8c8d;
+            font-style: italic;
+        }
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <h1>🩺 Sistema de Gestión de Pacientes</h1>
+
+    <!-- Navegación de Pestañas -->
+    <div class="tabs">
+        <button class="tab-button" :class="{ active: activeTab === 'register' }" @click="activeTab = 'register'">
+            Registrar Paciente
+        </button>
+        <button class="tab-button" :class="{ active: activeTab === 'consult' }" @click="activeTab = 'consult'">
+            Consultar y Acciones
+        </button>
+        <button class="tab-button" :class="{ active: activeTab === 'view' }" @click="activeTab = 'view'">
+            Visualizar Historial
+        </button>
+    </div>
+
+    <!-- Contenido de las Pestañas -->
+    <div class="tab-content">
+        <div v-show="activeTab === 'register'">
+            <patient-form @patient-added="addPatient"></patient-form>
+        </div>
+        <div v-show="activeTab === 'consult'">
+            <patient-actions :patients="patients" @update-patient-record="updatePatient"></patient-actions>
+        </div>
+        <div v-show="activeTab === 'view'">
+            <patient-data-viewer :patients="patients"></patient-data-viewer>
+        </div>
+    </div>
+</div>
+
+<script>
+    const { createApp, ref, reactive } = Vue;
+
+    // --- Definición de Componentes ---
+
+    // 1. Componente del Formulario de Registro de Pacientes
+    const patientFormComponent = {
+        template: `
+            <div class="container">
+                <h2>Registrar Nuevo Paciente</h2>
+                <form @submit.prevent="submitPatient">
+                    <input v-model="patient.fullName" placeholder="Nombre y Apellidos" required>
+                    <select v-model="patient.docType" required>
+                        <option disabled value="">Seleccione Tipo de Documento</option>
+                        <option>Cédula de Ciudadanía</option>
+                        <option>Tarjeta de Identidad</option>
+                        <option>Pasaporte</option>
+                        <option>Registro Civil</option>
+                    </select>
+                    <input v-model="patient.docNumber" placeholder="Número de Documento" required>
+                    <select v-model="patient.gender" required>
+                        <option disabled value="">Seleccione Género</option>
+                        <option>Masculino</option>
+                        <option>Femenino</option>
+                        <option>Otro</option>
+                    </select>
+                    <input v-model="patient.birthDate" type="date" required>
+                    <button type="submit">Registrar Paciente</button>
+                </form>
+            </div>
+        `,
+        setup(props, { emit }) {
+            const patient = reactive({
+                fullName: '', docType: '', docNumber: '', gender: '', birthDate: '',
+                records: { vitalSigns: [], glucometries: [], medications: [] }
+            });
+
+            const resetForm = () => {
+                Object.assign(patient, {
+                    fullName: '', docType: '', docNumber: '', gender: '', birthDate: '',
+                    records: { vitalSigns: [], glucometries: [], medications: [] }
+                });
+            };
+
+            const submitPatient = () => {
+                emit('patient-added', { ...patient });
+                resetForm();
+            };
+
+            return { patient, submitPatient };
+        }
+    };
+
+    // 2. Componente de Acciones (Búsqueda y Formularios de acciones)
+    const patientActionsComponent = {
+        props: ['patients'],
+        emits: ['update-patient-record'],
+        template: `
+            <div class="container">
+                <h2>Consultar Paciente y Acciones</h2>
+                <input v-model="searchQuery" @input="resetSearch" placeholder="Buscar por Número de Documento">
+                <button @click="findPatient">Buscar</button>
+
+                <div v-if="searchError" class="error-message">{{ searchError }}</div>
+
+                <div v-if="selectedPatient">
+                    <div class="patient-info">
+                        <h3>{{ selectedPatient.fullName }}</h3>
+                        <p><strong>Documento:</strong> {{ selectedPatient.docType }} - {{ selectedPatient.docNumber }}</p>
+                        <p><strong>Fecha de Nacimiento:</strong> {{ selectedPatient.birthDate }}</p>
+                    </div>
+                    
+                    <div class="action-buttons">
+                        <button @click="currentAction = 'vitals'">Tomar Signos Vitales</button>
+                        <button @click="currentAction = 'glucometry'">Tomar Glucometría</button>
+                        <button @click="currentAction = 'medication'">Administrar Medicamento</button>
+                    </div>
+
+                    <!-- Formularios de acciones -->
+                    <div v-if="currentAction === 'vitals'" class="action-form">
+                        <h3>Signos Vitales</h3>
+                        <label>Fecha y Hora de la Toma</label>
+                        <input v-model="vitals.dateTime" type="datetime-local">
+                        <input v-model="vitals.bloodPressure" placeholder="Tensión Arterial (ej. 120/80)">
+                        <input v-model.number="vitals.heartRate" type="number" placeholder="Frecuencia Cardíaca (lat/min)">
+                        <input v-model.number="vitals.respiratoryRate" type="number" placeholder="Frecuencia Respiratoria (resp/min)">
+                        <input v-model.number="vitals.oxygenSaturation" type="number" placeholder="Saturación de Oxígeno (%)">
+                        <button @click="saveRecord('vitalSigns', vitals)">Guardar Signos Vitales</button>
+                    </div>
+                    <div v-if="currentAction === 'glucometry'" class="action-form">
+                        <h3>Glucometría</h3>
+                        <label>Fecha y Hora de la Toma</label>
+                        <input v-model="glucometry.dateTime" type="datetime-local">
+                        <input v-model.number="glucometry.value" type="number" placeholder="Valor de Glucometría (mg/dL)">
+                        <button @click="saveRecord('glucometries', glucometry)">Guardar Glucometría</button>
+                    </div>
+                    <div v-if="currentAction === 'medication'" class="action-form">
+                        <h3>Administrar Medicamento</h3>
+                        <label>Fecha y Hora de Administración</label>
+                        <input v-model="medication.dateTime" type="datetime-local">
+                        <input v-model="medication.name" placeholder="Nombre del Medicamento">
+                        <select v-model="medication.route">
+                            <option disabled value="">Vía de Administración</option>
+                            <option>Oral</option><option>Intravenosa</option><option>Intramuscular</option>
+                        </select>
+                        <button @click="saveRecord('medications', medication)">Guardar Administración</button>
+                    </div>
+                </div>
+            </div>
+        `,
+        setup(props, { emit }) {
+            const searchQuery = ref('');
+            const selectedPatient = ref(null);
+            const searchError = ref('');
+            const currentAction = ref('');
+
+            const getCurrentDateTimeLocal = () => {
+                const now = new Date();
+                now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+                return now.toISOString().slice(0, 16);
+            };
+
+            const vitals = reactive({ bloodPressure: '', heartRate: '', respiratoryRate: '', oxygenSaturation: '', dateTime: getCurrentDateTimeLocal() });
+            const glucometry = reactive({ value: '', dateTime: getCurrentDateTimeLocal() });
+            const medication = reactive({ name: '', route: '', dateTime: getCurrentDateTimeLocal() });
+
+            const resetSearch = () => {
+                selectedPatient.value = null;
+                searchError.value = '';
+                currentAction.value = '';
+            };
+
+            const findPatient = () => {
+                resetSearch();
+                const found = props.patients.find(p => p.docNumber === searchQuery.value);
+                if (found) { selectedPatient.value = found; } else { searchError.value = 'No se encontró ningún paciente con ese número de documento.'; }
+            };
+
+            const resetActionForms = () => {
+                const now = getCurrentDateTimeLocal();
+                Object.assign(vitals, { bloodPressure: '', heartRate: '', respiratoryRate: '', oxygenSaturation: '', dateTime: now });
+                Object.assign(glucometry, { value: '', dateTime: now });
+                Object.assign(medication, { name: '', route: '', dateTime: now });
+            };
+
+            const saveRecord = (recordType, data) => {
+                emit('update-patient-record', { docNumber: selectedPatient.value.docNumber, recordType, data: { ...data } });
+                alert('Registro guardado exitosamente.');
+                currentAction.value = '';
+                resetActionForms();
+            };
+
+            return { searchQuery, selectedPatient, searchError, currentAction, vitals, glucometry, medication, findPatient, resetSearch, saveRecord };
+        }
+    };
+
+    // 3. Componente para Visualizar Datos del Paciente
+    const patientDataViewerComponent = {
+        props: ['patients'],
+        template: `
+            <div class="container">
+                <h2>Visualizar Historial del Paciente</h2>
+                <input v-model="searchQuery" @input="resetSearch" placeholder="Buscar por Número de Documento">
+                <button @click="findPatient">Buscar</button>
+
+                <div v-if="searchError" class="error-message">{{ searchError }}</div>
+
+                <div v-if="foundPatient">
+                    <div class="patient-info">
+                        <h3>{{ foundPatient.fullName }}</h3>
+                        <p><strong>Documento:</strong> {{ foundPatient.docType }} - {{ foundPatient.docNumber }}</p>
+                        <p><strong>Fecha de Nacimiento:</strong> {{ foundPatient.birthDate }}</p>
+                    </div>
+
+                    <!-- Historial de Signos Vitales -->
+                    <div class="history-section">
+                        <h4>Historial de Signos Vitales</h4>
+                        <div v-if="foundPatient.records.vitalSigns.length > 0">
+                            <div v-for="(record, index) in foundPatient.records.vitalSigns" :key="index" class="history-record">
+                                <p><strong>Fecha:</strong> {{ new Date(record.dateTime).toLocaleString() }}</p>
+                                <p><strong>T.A:</strong> {{ record.bloodPressure }} | <strong>F.C:</strong> {{ record.heartRate }} lat/min | <strong>F.R:</strong> {{ record.respiratoryRate }} resp/min | <strong>Sat O2:</strong> {{ record.oxygenSaturation }}%</p>
+                            </div>
+                        </div>
+                        <p v-else class="no-records">No hay registros de signos vitales.</p>
+                    </div>
+
+                    <!-- Historial de Glucometrías -->
+                    <div class="history-section">
+                        <h4>Historial de Glucometrías</h4>
+                        <div v-if="foundPatient.records.glucometries.length > 0">
+                            <div v-for="(record, index) in foundPatient.records.glucometries" :key="index" class="history-record">
+                                <p><strong>Fecha:</strong> {{ new Date(record.dateTime).toLocaleString() }}</p>
+                                <p><strong>Valor:</strong> {{ record.value }} mg/dL</p>
+                            </div>
+                        </div>
+                        <p v-else class="no-records">No hay registros de glucometría.</p>
+                    </div>
+
+                    <!-- Historial de Medicamentos -->
+                    <div class="history-section">
+                        <h4>Historial de Medicamentos</h4>
+                        <div v-if="foundPatient.records.medications.length > 0">
+                            <div v-for="(record, index) in foundPatient.records.medications" :key="index" class="history-record">
+                                <p><strong>Fecha:</strong> {{ new Date(record.dateTime).toLocaleString() }}</p>
+                                <p><strong>Medicamento:</strong> {{ record.name }} | <strong>Vía:</strong> {{ record.route }}</p>
+                            </div>
+                        </div>
+                        <p v-else class="no-records">No hay registros de medicamentos.</p>
+                    </div>
+                </div>
+            </div>
+        `,
+        setup(props) {
+            const searchQuery = ref('');
+            const foundPatient = ref(null);
+            const searchError = ref('');
+
+            const resetSearch = () => {
+                foundPatient.value = null;
+                searchError.value = '';
+            };
+
+            const findPatient = () => {
+                resetSearch();
+                const found = props.patients.find(p => p.docNumber === searchQuery.value);
+                if (found) { foundPatient.value = found; } else { searchError.value = 'No se encontró ningún paciente con ese número de documento.'; }
+            };
+
+            return { searchQuery, foundPatient, searchError, findPatient, resetSearch };
+        }
+    };
+
+
+    // --- Aplicación Principal de Vue ---
+    const app = createApp({
+        setup() {
+            const patients = ref([]);
+            const activeTab = ref('register');
+
+            const addPatient = (patientData) => {
+                if (patients.value.some(p => p.docNumber === patientData.docNumber)) {
+                    alert('Error: Ya existe un paciente con este número de documento.');
+                    return;
+                }
+                patients.value.push(patientData);
+                alert('Paciente registrado con éxito.');
+                activeTab.value = 'consult';
+            };
+
+            const updatePatient = (payload) => {
+                const patient = patients.value.find(p => p.docNumber === payload.docNumber);
+                if (patient) {
+                    patient.records[payload.recordType].push(payload.data);
+                }
+            };
+
+            return { patients, activeTab, addPatient, updatePatient };
+        }
+    });
+
+    // Registrar los componentes
+    app.component('patient-form', patientFormComponent);
+    app.component('patient-actions', patientActionsComponent);
+    app.component('patient-data-viewer', patientDataViewerComponent);
+
+    // Montar la aplicación
+    app.mount('#app');
+
+</script>
+
+</body>
+</html>
